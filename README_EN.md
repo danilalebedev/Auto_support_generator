@@ -273,6 +273,10 @@ Inner experiment names may vary; acquisition metadata identifies 1H and 13C. Top
 
 Raw 2D experiment folders contain `ser`. Acquisition metadata identifies HSQC, HMBC, COSY, NOESY, TOCSY and ROESY. Version A uses external 1H/13C projections (8% each), contour scaling 4.0 and isotope-labelled axes; HSQC/HMBC use 13C vertically, while homonuclear experiments use 1H on both axes.
 
+## Agent Tools
+
+The source installation includes a local MCP server and a JSON CLI for checking generated SI and reading embedded structures in Word files. Analytical checks use saved manifest data. [Installation and commands](docs/agent_tools.md).
+
 ## Check
 
 Select `support_information.manifest.json` from the old run's `docx` folder, optionally override a moved support DOCX, then click **Check support**. Check validates the manifest, compound order, DOCX/artifacts, bookmarks and unresolved aliases. It then repeats the formula-based 1H, 13C, HRMS and elemental-analysis checks from compound snapshots stored in the manifest and writes mismatches to `support_information.check_report.json`. MestReNova is not opened.

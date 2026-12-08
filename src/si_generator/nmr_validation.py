@@ -39,7 +39,10 @@ def validate_nmr_counts(compounds: list[Compound]) -> None:
         if compound.h1_nmr:
             found_h = count_h_from_1h_nmr(compound.h1_nmr)
             if found_h != expected_h:
-                _append_validation_issue(compound, "NMR_H_COUNT_MISMATCH", f"H expected {expected_h}, found {found_h}")
+                _append_validation_issue(
+                    compound, "NMR_H_COUNT_MISMATCH", f"H expected {expected_h}, found {found_h}",
+                    expected=expected_h, found=found_h, unit="H",
+                )
                 if _looks_mnova_nmr_source(compound, "1H"):
                     _append_validation_issue(
                         compound,
@@ -65,6 +68,7 @@ def validate_nmr_counts(compounds: list[Compound]) -> None:
                     compound,
                     "NMR_C_COUNT_MISMATCH",
                     _c13_count_mismatch_text(expected_c, expected_c_signals, found_c),
+                    expected=expected_c_signals, found=found_c, unit="signals",
                 )
                 if _looks_mnova_nmr_source(compound, "13C"):
                     _append_validation_issue(
@@ -86,6 +90,7 @@ def validate_nmr_counts(compounds: list[Compound]) -> None:
                     compound,
                     "NMR_C_COUNT_MISMATCH",
                     _c13_count_mismatch_text(expected_c, expected_c_signals, found_c),
+                    expected=expected_c_signals, found=found_c, unit="signals",
                 )
                 if _looks_mnova_nmr_source(compound, "13C"):
                     _append_validation_issue(
@@ -123,6 +128,7 @@ def validate_hrms(
                     f"HRMS calcd {calcd:.4f}, found {found:.4f} "
                     f"(error {error_ppm:.1f} ppm; limit {tolerance_ppm:g} ppm)"
                 ),
+                expected=calcd, found=found, unit="m/z",
             )
 
 
@@ -151,7 +157,11 @@ def validate_elemental_analysis(
                 continue
             deviation_percent = round(abs(found_value - calculated_value), 2)
             if deviation_percent > tolerance_percent:
-                _append_validation_issue(compound, "ELEMENTAL_ANALYSIS_MISMATCH", f"EA {element} calcd {calculated_value:.2f}, found {found_value:.2f}")
+                _append_validation_issue(
+                    compound, "ELEMENTAL_ANALYSIS_MISMATCH",
+                    f"EA {element} calcd {calculated_value:.2f}, found {found_value:.2f}",
+                    expected=calculated_value, found=found_value, unit="%",
+                )
         for element in block.get("calculated", {}):
             if element in DEFAULT_ELEMENTS and element not in block.get("found", {}):
                 _append_validation_issue(compound, "ELEMENTAL_ANALYSIS_MISSING_ELEMENT", f"EA {element} is missing from found values")
@@ -163,7 +173,10 @@ def _reset_validation(compounds: list[Compound]) -> None:
         compound.validation_issues = []
 
 
-def _append_validation_issue(compound: Compound, code: str, text: str, *, detail: str = "", append_warning: bool = True) -> None:
+def _append_validation_issue(
+    compound: Compound, code: str, text: str, *, detail: str = "", append_warning: bool = True,
+    expected: float | None = None, found: float | None = None, unit: str = "",
+) -> None:
     issue: Issue = {
         "code": code,
         "severity": "warning",
@@ -172,6 +185,8 @@ def _append_validation_issue(compound: Compound, code: str, text: str, *, detail
     }
     if detail:
         issue["detail"] = detail
+    if expected is not None and found is not None:
+        issue.update(expected=expected, found=found, unit=unit)
     compound.validation_issues.append(issue)
     if append_warning:
         _append_warning(compound, text)

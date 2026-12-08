@@ -28,6 +28,10 @@ Microsoft Word, ChemDraw, and MestReNova are licensed external applications and 
 
 To uninstall, open **Windows Settings → Apps → Installed apps → Auto Support Generator → Uninstall**, or use **Start Menu → Auto Support Generator → Uninstall Auto Support Generator**. Generated output and settings are preserved by default.
 
+## Agent Tools
+
+Use the [local MCP and JSON CLI guide](docs/agent_tools.md) to check a generated SI and inspect embedded structures from the source installation.
+
 ## Choose language
 
 **Generate → Show scope** optionally inserts a reaction and an aligned compound overview before characterization. Each structure is labelled on one line as **compound number**, yield (for example **2a**, 80%); reagent equivalents are omitted, and editable CDXML files are saved alongside the Word output. Every numbered example includes a generated `Reference_output.docx` created with this option.

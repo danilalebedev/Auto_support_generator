@@ -17,6 +17,9 @@ class Issue(TypedDict, total=False):
     compound_id: str
     path: str
     detail: str
+    expected: float
+    found: float
+    unit: str
 
 
 class Artifact(TypedDict, total=False):

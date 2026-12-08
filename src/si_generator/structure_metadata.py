@@ -27,6 +27,10 @@ class StructureMetadata:
     molecular_weight: float = 0.0
 
 
+class MultipleEmbeddedMolecules(ValueError):
+    """The embedded object is not a single molecular structure."""
+
+
 def extract_structure_metadata_by_row(docx_path: str | Path) -> dict[int, StructureMetadata]:
     docx_path = Path(docx_path)
     with zipfile.ZipFile(docx_path, "r") as archive:
@@ -45,7 +49,7 @@ def extract_structure_metadata_by_row(docx_path: str | Path) -> dict[int, Struct
             target = rels.get(rel_id or "")
             if not target:
                 continue
-            metadata = _metadata_from_embedding(archive.read(f"word/{target}"))
+            metadata = structure_metadata_from_embedding(archive.read(f"word/{target}"))
             if metadata.formula or metadata.smiles:
                 result[row_index] = metadata
         return result
@@ -69,7 +73,7 @@ def extract_structure_metadata_by_cell(docx_path: str | Path) -> dict[tuple[int,
                     target = rels.get(rel_id or "")
                     if not target:
                         continue
-                    metadata = _metadata_from_embedding(archive.read(f"word/{target}"))
+                    metadata = structure_metadata_from_embedding(archive.read(f"word/{target}"))
                     if metadata.formula or metadata.smiles:
                         result[(table_index, row_index, cell_index)] = metadata
         return result
@@ -86,7 +90,7 @@ def _document_relationships(archive: zipfile.ZipFile) -> dict[str, str]:
     return rels
 
 
-def _metadata_from_embedding(data: bytes) -> StructureMetadata:
+def structure_metadata_from_embedding(data: bytes, *, require_single: bool = False) -> StructureMetadata:
     with olefile.OleFileIO(io.BytesIO(data)) as ole:
         cdx = ole.openstream("CONTENTS").read()
 
@@ -95,6 +99,8 @@ def _metadata_from_embedding(data: bytes) -> StructureMetadata:
     params.sanitize = True
     params.removeHs = True
     mols = tuple(mol for mol in Chem.MolsFromCDXML(io.BytesIO(cdx).read(), params) if mol)
+    if require_single and len(mols) > 1:
+        raise MultipleEmbeddedMolecules(f"Embedded CDX contains {len(mols)} molecules.")
     if not mols:
         return StructureMetadata()
 

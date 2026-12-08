@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -12,6 +14,7 @@ from .types import Issue
 REQUIRED_TOP_LEVEL_KEYS = ("run_id", "order", "compounds")
 REQUIRED_COMPOUND_KEYS = ("number", "docx_block_id")
 UNRESOLVED_DOCX_PLACEHOLDERS = ("[[STRUCTURE:", "[[SPECTRUM_STRUCTURE:", "[[MNOVA:")
+_DOTTED_ALIAS = re.compile(r"\{[a-zA-Z_]\w*(?:\.[a-zA-Z0-9_]\w*)+\}")
 
 
 def load_manifest(path: str | Path) -> dict[str, Any]:
@@ -29,10 +32,11 @@ def check_manifest(
     manifest_path: str | Path | None = None,
     support_docx: str | Path | None = None,
     strict_artifacts: bool = True,
+    workspace_root: Path | None = None,
 ) -> list[Issue]:
     issues: list[Issue] = []
     manifest_file = Path(manifest_path).resolve() if manifest_path else None
-    base_dir = _manifest_base_dir(manifest, manifest_file)
+    base_dir = _manifest_base_dir(manifest, manifest_file, workspace_root)
 
     for key in REQUIRED_TOP_LEVEL_KEYS:
         if key not in manifest:
@@ -48,13 +52,14 @@ def check_manifest(
         compounds = {}
 
     issues.extend(_check_compound_entries(order, compounds))
-    support_docx_path = _support_docx_path(manifest, base_dir, support_docx)
-    issues.extend(_check_support_docx(support_docx_path))
-    if support_docx_path and support_docx_path.exists():
-        issues.extend(_check_unresolved_docx_placeholders(support_docx_path))
+    support_docx_path = resolve_support_docx(
+        manifest, manifest_path=manifest_file, support_docx=support_docx, workspace_root=workspace_root,
+    )
+    issues.extend(check_support_document(support_docx_path))
+    if support_docx_path and support_docx_path.is_file():
         issues.extend(_check_docx_bookmarks(manifest, support_docx_path))
     if strict_artifacts:
-        issues.extend(_check_artifact_paths(manifest, base_dir))
+        issues.extend(_check_artifact_paths(manifest, base_dir, workspace_root, support_docx_path))
 
     return issues
 
@@ -134,18 +139,36 @@ def _check_compound_entries(order: list[Any], compounds: dict[str, Any]) -> list
     return issues
 
 
-def _support_docx_path(manifest: dict[str, Any], base_dir: Path, support_docx: str | Path | None) -> Path | None:
-    path = Path(support_docx) if support_docx else _manifest_path(manifest, "support_docx", base_dir)
-    if not path:
-        return None
-    return _resolve_manifest_path(path, base_dir)
+def resolve_support_docx(
+    manifest: dict[str, Any], *, manifest_path: Path | None, support_docx: str | Path | None = None,
+    workspace_root: Path | None = None,
+) -> Path | None:
+    base_dir = _manifest_base_dir(manifest, manifest_path, workspace_root)
+    if support_docx:
+        return _resolve_manifest_path(support_docx, base_dir, workspace_root)
+    paths = _path_candidates(
+        manifest.get("artifacts"), manifest.get("output_paths"), manifest.get("relative_paths"), key="support_docx",
+    )
+    if workspace_root is not None:
+        paths.sort(key=Path.is_absolute)
+    first = None
+    for path in paths:
+        try:
+            resolved = _resolve_manifest_path(path, base_dir, workspace_root)
+        except ValueError:
+            continue
+        if first is None:
+            first = resolved
+        if resolved.is_file():
+            return resolved
+    return first
 
 
-def _check_support_docx(path: Path | None) -> list[Issue]:
+def check_support_document(path: Path | None) -> list[Issue]:
     if not path:
         return [_issue("MANIFEST_MISSING_SUPPORT_DOCX", "error", "support DOCX path is missing from manifest artifacts.")]
-    if path.exists():
-        return []
+    if path.is_file():
+        return _check_unresolved_docx_placeholders(path)
     return [
         _issue(
             "MANIFEST_MISSING_SUPPORT_DOCX",
@@ -197,9 +220,13 @@ def _check_docx_bookmarks(manifest: dict[str, Any], support_docx: Path) -> list[
 
 
 def _check_unresolved_docx_placeholders(support_docx: Path) -> list[Issue]:
+    ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     try:
-        xml = _read_docx_document_xml(support_docx).decode("utf-8", errors="ignore")
-    except (OSError, KeyError, zipfile.BadZipFile) as exc:
+        root = ElementTree.fromstring(_read_docx_document_xml(support_docx))
+        body = root.find(ns + "body")
+        if root.tag != ns + "document" or body is None:
+            raise ValueError("DOCX is missing its document body.")
+    except (OSError, KeyError, zipfile.BadZipFile, ElementTree.ParseError, ValueError) as exc:
         return [
             _issue(
                 "DOCX_READ_ERROR",
@@ -208,7 +235,10 @@ def _check_unresolved_docx_placeholders(support_docx: Path) -> list[Issue]:
                 path=str(support_docx),
             )
         ]
-    placeholders = [token for token in UNRESOLVED_DOCX_PLACEHOLDERS if token in xml]
+    paragraphs = ["".join(node.text or "" for node in p.iter(ns + "t")) for p in body.iter(ns + "p")]
+    placeholders = sorted({
+        token for paragraph in paragraphs for token in UNRESOLVED_DOCX_PLACEHOLDERS if token in paragraph
+    } | {alias for paragraph in paragraphs for alias in _DOTTED_ALIAS.findall(paragraph)})
     if not placeholders:
         return []
     return [
@@ -223,7 +253,7 @@ def _check_unresolved_docx_placeholders(support_docx: Path) -> list[Issue]:
 
 def _expected_docx_bookmarks(manifest: dict[str, Any]) -> dict[str, str]:
     expected: dict[str, str] = {}
-    for compound_id, compound in (manifest.get("compounds", {}) or {}).items():
+    for compound_id, compound in _mapping(manifest.get("compounds")).items():
         if isinstance(compound, dict) and compound.get("docx_bookmark"):
             expected[str(compound_id)] = str(compound["docx_bookmark"])
     return expected
@@ -250,20 +280,32 @@ def _unexpected_compound_bookmarks(actual: set[str], expected: dict[str, str]) -
     return {bookmark for bookmark in actual if bookmark.startswith("asig_compound_") and bookmark not in expected_bookmarks}
 
 
-def _check_artifact_paths(manifest: dict[str, Any], base_dir: Path) -> list[Issue]:
+def _check_artifact_paths(
+    manifest: dict[str, Any], base_dir: Path, workspace_root: Path | None, support_docx: Path | None,
+) -> list[Issue]:
     issues: list[Issue] = []
     artifact_paths = _combined_artifact_paths(manifest)
-    for compound_id, compound in (manifest.get("compounds", {}) or {}).items():
+    if support_docx:
+        artifact_paths["support_docx"] = str(support_docx)
+    for compound_id, compound in _mapping(manifest.get("compounds")).items():
         if isinstance(compound, dict):
-            compound_artifacts = dict(compound.get("artifacts", {}) or {})
-            compound_artifacts.update(compound.get("relative_artifacts", {}) or {})
+            compound_artifacts = dict(_mapping(compound.get("artifacts")))
+            compound_artifacts.update(_mapping(compound.get("relative_artifacts")))
             for key, path in compound_artifacts.items():
                 artifact_paths[f"{compound_id}.{key}"] = path
 
     for key, path in artifact_paths.items():
         if not path:
             continue
-        resolved = _resolve_manifest_path(path, base_dir)
+        if not isinstance(path, str):
+            issues.append(_issue("MANIFEST_BAD_ARTIFACT_PATH", "warning", f"artifact '{key}' must have a string path."))
+            continue
+        try:
+            resolved = _resolve_manifest_path(path, base_dir, workspace_root)
+        except ValueError:
+            issues.append(_issue("MANIFEST_ARTIFACT_OUTSIDE_WORKSPACE", "warning",
+                                 f"artifact '{key}' could not be checked within the configured workspace.", path=path))
+            continue
         if not resolved.exists():
             severity = "error" if key == "support_docx" else "warning"
             issues.append(
@@ -277,21 +319,15 @@ def _check_artifact_paths(manifest: dict[str, Any], base_dir: Path) -> list[Issu
     return issues
 
 
-def _manifest_path(manifest: dict[str, Any], key: str, base_dir: Path) -> Path | None:
-    candidates = _path_candidates(
-        manifest.get("artifacts", {}),
-        manifest.get("output_paths", {}),
-        manifest.get("relative_paths", {}),
-        key=key,
-    )
-    return _first_existing_or_first(candidates, base_dir)
-
-
 def _combined_artifact_paths(manifest: dict[str, Any]) -> dict[str, Any]:
-    artifact_paths = dict(manifest.get("artifacts", {}) or {})
-    artifact_paths.update(manifest.get("output_paths", {}) or {})
-    artifact_paths.update(manifest.get("relative_paths", {}) or {})
+    artifact_paths = dict(_mapping(manifest.get("artifacts")))
+    artifact_paths.update(_mapping(manifest.get("output_paths")))
+    artifact_paths.update(_mapping(manifest.get("relative_paths")))
     return artifact_paths
+
+
+def _mapping(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
 
 
 def _path_candidates(*sources: Any, key: str) -> list[Path]:
@@ -300,31 +336,33 @@ def _path_candidates(*sources: Any, key: str) -> list[Path]:
         if not isinstance(source, dict):
             continue
         value = source.get(key)
-        if value:
+        if isinstance(value, str) and value:
             candidates.append(Path(value))
     return candidates
 
 
-def _first_existing_or_first(candidates: list[Path], base_dir: Path) -> Path | None:
-    if not candidates:
-        return None
-    for candidate in candidates:
-        resolved = _resolve_manifest_path(candidate, base_dir)
-        if resolved.exists():
-            return candidate
-    return candidates[0]
-
-
-def _resolve_manifest_path(path: str | Path, base_dir: Path) -> Path:
+def _resolve_manifest_path(path: str | Path, base_dir: Path, workspace_root: Path | None = None) -> Path:
     resolved = Path(path)
     if not resolved.is_absolute():
         resolved = base_dir / resolved
-    return resolved.resolve()
+    return resolve_workspace_path(resolved, workspace_root) if workspace_root else resolved.resolve()
 
 
-def _manifest_base_dir(manifest: dict[str, Any], manifest_path: Path | None) -> Path:
+def resolve_workspace_path(path: Path, root: Path) -> Path:
+    absolute = Path(os.path.abspath(path))
+    if not absolute.is_relative_to(root):
+        raise ValueError(f"Path is outside the configured workspace: {path}")
+    resolved = absolute.resolve()
+    if not resolved.is_relative_to(root):
+        raise ValueError(f"Path is outside the configured workspace: {path}")
+    return resolved
+
+
+def _manifest_base_dir(manifest: dict[str, Any], manifest_path: Path | None, workspace_root: Path | None) -> Path:
     if manifest_path and manifest_path.parent.name.lower() == "docx":
         return manifest_path.resolve().parent.parent
+    if workspace_root:
+        return manifest_path.parent if manifest_path else workspace_root
     for source in (manifest.get("artifacts", {}), manifest.get("output_paths", {})):
         if not isinstance(source, dict):
             continue
