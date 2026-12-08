@@ -44,12 +44,14 @@ ET.register_namespace("o", NS["o"])
 ET.register_namespace("w10", "urn:schemas-microsoft-com:office:word")
 
 
-def read_word_compounds(path: str | Path, extract_structure_metadata: bool = False) -> list[Compound]:
+def read_word_compounds(
+    path: str | Path, extract_structure_metadata: bool = False, *, generate_structure_names: bool = True,
+) -> list[Compound]:
     """Read the first Word table and extract text fields plus formulas from OLE structures."""
     path = str(Path(path).resolve())
     structure_metadata = extract_structure_metadata_by_row(path)
     if not extract_structure_metadata:
-        return _read_word_compounds_without_com(path, structure_metadata)
+        return _read_word_compounds_without_com(path, structure_metadata, generate_structure_names)
 
     pythoncom.CoInitialize()
     word = win32.DispatchEx("Word.Application")
@@ -128,7 +130,7 @@ def read_word_compounds(path: str | Path, extract_structure_metadata: bool = Fal
         pythoncom.CoUninitialize()
 
 
-def _read_word_compounds_without_com(path: str, structure_metadata) -> list[Compound]:
+def _read_word_compounds_without_com(path: str, structure_metadata, generate_structure_names: bool = True) -> list[Compound]:
     document = Document(path)
     if not document.tables:
         raise ValueError("Word input must contain at least one table.")
@@ -150,7 +152,7 @@ def _read_word_compounds_without_com(path: str, structure_metadata) -> list[Comp
             missing_name_rows.append(row_index)
         rows_data.append((row_index, fields, metadata, number, formula, name))
 
-    generated_names = _chemdraw_names_for_rows(path, missing_name_rows)
+    generated_names = _chemdraw_names_for_rows(path, missing_name_rows) if generate_structure_names else {}
     compounds: list[Compound] = []
 
     for row_index, fields, metadata, number, formula, name in rows_data:

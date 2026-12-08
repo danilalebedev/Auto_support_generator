@@ -4,6 +4,7 @@ from ..compound_store import ordered_compounds
 from ..state import GenerateSIState
 from ...domain.loadings_workflow import LoadingsWorkflowPaths
 from ...domain.loadings_workflow import apply_loadings_workflow
+from ...domain.manifest import resolve_workspace_path
 from ...domain.reactions import calculate_reaction_loadings
 from ...domain.requests import GenerateSIRequest
 from ...domain.types import Issue
@@ -28,6 +29,8 @@ def calculate_loadings_node(state: GenerateSIState) -> dict:
                     request.input_base_dir,
                     paths=paths,
                     template_docx=_method_template_from_request(request),
+                    structure_names_by_cell=None if request.generate_structure_names else {},
+                    require_single_structure=request.workspace_root is not None,
                 )
             if issues:
                 state.setdefault("issues", []).extend(issues)
@@ -64,7 +67,10 @@ def _loadings_paths_from_request(request: GenerateSIRequest) -> tuple[LoadingsWo
                 }
             ],
         )
-    return LoadingsWorkflowPaths(paths[0], paths[1], _adjacent_method_template(paths[0], paths[1])), []
+    template = None if request.unified_input_docx else _adjacent_method_template(paths[0], paths[1])
+    if template and request.workspace_root:
+        template = resolve_workspace_path(template, request.workspace_root)
+    return LoadingsWorkflowPaths(paths[0], paths[1], template), []
 
 
 def _method_template_from_request(request: GenerateSIRequest):

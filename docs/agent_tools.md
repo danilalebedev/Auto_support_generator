@@ -1,6 +1,6 @@
 # Auto Support Generator Agent Tools
 
-The local interface provides read-only SI and structure inspection. It runs from the Python installation of Auto Support Generator. Both commands use the same domain validators as Check and read DOCX packages directly, so these operations can run without Word, ChemDraw or MestReNova.
+The local interface can prepare inputs, preview reagent loadings, generate Supporting Information, and inspect an existing SI. It uses the same procedure importer, loading calculator, generation workflow and validators as the desktop app. Preview and inspection do not require Word, ChemDraw or MestReNova. Generation uses the same external tools as the corresponding desktop workflow.
 
 ## Install
 
@@ -28,6 +28,20 @@ For `check-support`, pass the run folder, the manifest, or the DOCX. A DOCX with
 
 The JSON response includes `schema_version`, `status`, `issues`, and `issue_counts`. The check response also shows per-compound analytical coverage. Exit codes are `0` for passed or passed with warnings, `1` for a failed operation or a package error, `2` for invalid CLI arguments, and `3` for an incomplete result. A compound can have insufficient data for a particular check even when the overall command exits with `0`. Use the per-compound checks to report those gaps.
 
+## From Method to SI
+
+```powershell
+.\.venv\Scripts\si-agent.exe --root "." prepare-templates "Method.docx" --variable 2d --product-number 3d
+.\.venv\Scripts\si-agent.exe --root "." preview-loadings "examples/example_1/All_in_one_input.docx"
+.\.venv\Scripts\si-agent.exe --root "." generate-support "examples/example_1/All_in_one_input.docx" --spectra-source "examples/example_1/Spectra_source" --show-scope
+```
+
+1. **Prepare templates** creates an editable All-in-one, separate Word inputs and a procedure review report. Repeat `--variable` in `Reagent_i` order and `--product-number` for each product. The output is a draft and returns `incomplete` (exit `3`). Open the generated files, resolve the report's ambiguities and provide actual structures, masses and analytical data.
+2. **Preview loadings** reads the completed input. It reports the `Reagent_1` scale, reagent amounts and volumes, isolated product mass and calculated yield by compound. An incomplete row names the fields that could not be calculated. Use `--input-format separate` with a Compound table and the adjacent or explicitly supplied `--reaction-schema` and `--scope`. No source files are edited.
+3. **Generate support** runs the existing pipeline and checks the written DOCX and manifest. Look for `artifacts.support_docx`, `artifacts.manifest`, `artifacts.agent_report`, and the nested `check` response. Both writing commands create a fresh subfolder under `--output-folder` (default `output/agent`). They preserve the original inputs and previous runs.
+
+Use `--cif-source` for a CIF folder or ZIP, `--journal-profile` for a profile ID, and `--insert-spectra-as png|mnova|none` for the appendix. Use `--input-format series` with the folder of separate series. Run `generate-support --help` for all agent CLI options. Set `--no-extract-nmr` for a run using only available analytical data instead of processing raw spectra. Warnings and per-compound coverage are reported in both modes. Raw batch processing can take several minutes. Run one raw Mnova job at a time across GUI, CLI and MCP.
+
 ## Local MCP
 
 Register a local stdio server with your MCP client using this command and arguments:
@@ -37,7 +51,25 @@ Command: C:\path\to\Auto_support_generator\.venv\Scripts\si-agent-mcp.exe
 Arguments: ["--root", "C:\\path\\to\\your\\SI-project"]
 ```
 
-The server advertises `check_support` and `inspect_structures` with structured JSON results. Paths can be relative to `--root` or absolute within it. Choose a directory containing the inputs and output runs the agent should be able to read.
+The server advertises `check_support`, `inspect_structures`, `prepare_templates`, `preview_loadings`, and `generate_support` with structured JSON results. Paths can be relative to `--root` or absolute within it. Choose a directory containing the inputs and output runs the agent should be able to access.
+
+Example arguments for `generate_support`:
+
+```json
+{
+  "path": "examples/example_5/All_in_one_input.docx",
+  "output_folder": "output/agent",
+  "options": {
+    "spectra_source": "examples/example_5/Spectra_source.zip",
+    "insert_spectra_as": "png",
+    "show_scope": true
+  }
+}
+```
+
+Set the MCP client's request timeout to cover the expected Mnova batch. Use the returned `output_folder` and `generation_log` to investigate an interrupted run.
+
+By default, agent generation uses existing names and formula fallbacks. Request `--structure-names` or MCP `options.generate_structure_names: true` to generate nomenclature in a Windows desktop session with ChemDraw available. The optional scope drawing uses ChemDraw separately.
 
 The [agent rules](../src/si_generator/resources/agent_rules.md) are sent as MCP server instructions, exposed as the `si://agent-rules` resource, and available through `si-agent rules`. Example task:
 

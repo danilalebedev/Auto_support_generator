@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import subprocess
 import sys
@@ -93,6 +94,7 @@ def apply_loadings_workflow(
     paths: LoadingsWorkflowPaths | None = None,
     template_docx: str | Path | None = None,
     structure_names_by_cell: dict[tuple[int, int, int], str] | None = None,
+    require_single_structure: bool = False,
 ) -> list[Issue]:
     paths = paths or discover_loadings_workflow(base_dir)
     if paths is None:
@@ -106,7 +108,10 @@ def apply_loadings_workflow(
         template_text = "\n".join(template for _, template in templates)
         structure_names_by_cell, name_issues = _structure_names_for_template(paths.scope_docx, template_text)
         issues.extend(name_issues)
-    scope_rows = read_scope(paths.scope_docx, structure_names_by_cell=structure_names_by_cell)
+    scope_rows = read_scope(
+        paths.scope_docx, structure_names_by_cell=structure_names_by_cell,
+        require_single_structure=require_single_structure,
+    )
     compounds_by_number = {compound.number.strip(): compound for compound in compounds if compound.number.strip()}
     mismatch = _scope_input_number_mismatch(compounds_by_number, scope_rows, paths.scope_docx)
     if mismatch:
@@ -230,6 +235,8 @@ def _read_reaction_schema_table(table: Table) -> dict[str, SchemaEntry]:
 def read_scope(
     path: str | Path,
     structure_names_by_cell: dict[tuple[int, int, int], str] | None = None,
+    *,
+    require_single_structure: bool = False,
 ) -> list[ScopeRow]:
     document = Document(str(path))
     if not document.tables:
@@ -242,7 +249,10 @@ def read_scope(
     product_col = _header_index(headers, "product")
     product_number_col = _header_index(headers, "productnumber", "number")
     product_mass_col = _header_index(headers, "massofproductmg", "productmassmg")
-    metadata_by_cell = extract_structure_metadata_by_cell(path)
+    metadata_by_cell = (
+        extract_structure_metadata_by_cell(path, require_single=True)
+        if require_single_structure else extract_structure_metadata_by_cell(path)
+    )
 
     rows: list[ScopeRow] = []
     for row_index, row in enumerate(table.rows[1:], start=2):
@@ -413,6 +423,12 @@ def _apply_scope_row(
         "scale_basis": "limiting_reagent",
         "target_mmol": round(target_mmol, 4),
         "limiting_reagent": "Reagent_1",
+        "product": _compact_amount({
+            "mass_mg": row.product_mass_mg,
+            "mw": product_mw,
+            "mmol": product_mmol,
+            "yield_percent": percent_yield,
+        }),
         "reagents": [_reaction_reagent(key, amount, schema.get(key)) for key, amount in reagent_amounts.items()],
         "template_values": values,
         "preparation_includes_summary": True,
@@ -572,6 +588,7 @@ def _amount_from_equivalents(
 def _reaction_reagent(key: str, amount: dict[str, Any], schema_entry: SchemaEntry | None) -> ReagentAmount:
     role = "solvent" if schema_entry and schema_entry.concentration_M else "reagent"
     reagent: ReagentAmount = {
+        "alias": key,
         "name": str(amount.get("name") or key),
         "role": role,  # type: ignore[typeddict-item]
     }
@@ -911,7 +928,8 @@ def _float_or_none(value: str | float | int | None) -> float | None:
     if value in {None, ""}:
         return None
     try:
-        return float(str(value).replace(",", "."))
+        parsed = float(str(value).replace(",", "."))
+        return parsed if math.isfinite(parsed) else None
     except ValueError:
         return None
 

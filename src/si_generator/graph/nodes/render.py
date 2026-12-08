@@ -40,7 +40,7 @@ def postprocess_word_objects_node(state: GenerateSIState) -> dict:
 
     if request.input_kind == "word":
         paste_word_structures(
-            request.input_path,
+            request.compound_table_path,
             output_path,
             compounds,
             main_top_offset_pt=12,

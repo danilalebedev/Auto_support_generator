@@ -55,7 +55,9 @@ def extract_structure_metadata_by_row(docx_path: str | Path) -> dict[int, Struct
         return result
 
 
-def extract_structure_metadata_by_cell(docx_path: str | Path) -> dict[tuple[int, int, int], StructureMetadata]:
+def extract_structure_metadata_by_cell(
+    docx_path: str | Path, *, require_single: bool = False,
+) -> dict[tuple[int, int, int], StructureMetadata]:
     """Return metadata keyed by 1-based (table, row, cell) coordinates."""
     docx_path = Path(docx_path)
     with zipfile.ZipFile(docx_path, "r") as archive:
@@ -66,14 +68,21 @@ def extract_structure_metadata_by_cell(docx_path: str | Path) -> dict[tuple[int,
         for table_index, table in enumerate(document.findall(".//w:tbl", NS), start=1):
             for row_index, row in enumerate(table.findall("w:tr", NS), start=1):
                 for cell_index, cell in enumerate(row.findall("w:tc", NS), start=1):
-                    ole = cell.find(".//o:OLEObject", NS)
-                    if ole is None:
+                    objects = cell.findall(".//o:OLEObject", NS)
+                    if not objects:
                         continue
+                    location = f"{docx_path.name}, table {table_index}, row {row_index}, cell {cell_index}"
+                    if require_single and len(objects) > 1:
+                        raise MultipleEmbeddedMolecules(f"{location}: found {len(objects)} OLE objects.")
+                    ole = objects[0]
                     rel_id = ole.attrib.get(f"{{{NS['r']}}}id")
                     target = rels.get(rel_id or "")
                     if not target:
                         continue
-                    metadata = structure_metadata_from_embedding(archive.read(f"word/{target}"))
+                    try:
+                        metadata = structure_metadata_from_embedding(archive.read(f"word/{target}"), require_single=require_single)
+                    except MultipleEmbeddedMolecules as exc:
+                        raise MultipleEmbeddedMolecules(f"{location}: {exc}") from exc
                     if metadata.formula or metadata.smiles:
                         result[(table_index, row_index, cell_index)] = metadata
         return result

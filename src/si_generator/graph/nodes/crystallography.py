@@ -26,7 +26,8 @@ def process_crystallography_node(state: GenerateSIState) -> dict:
         for index, compound in enumerate(compounds, 1):
             if not compound.cif_files:
                 continue
-            alerts = process_compound(compound, root / f"compound_{index}", request.crystallography_template_docx)
+            options = {"workspace_root": request.workspace_root} if request.workspace_root else {}
+            alerts = process_compound(compound, root / f"compound_{index}", request.crystallography_template_docx, **options)
             for alert in alerts:
                 issues.append({"code": "CIF_" + alert["code"], "severity": "info" if alert["severity"] == "info" else "warning",
                                "message": f"{compound.number}: {alert['message']}", "compound_id": compound.id,

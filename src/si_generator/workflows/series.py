@@ -23,7 +23,8 @@ def series_requests(request):
         table = folder / "Compound_table.docx"
         if not table.is_file():
             raise ValueError(f"{folder.name}: Compound_table.docx is required")
-        for compound in read_word_compounds(table, extract_structure_metadata=False):
+        names = {} if request.generate_structure_names else {"generate_structure_names": False}
+        for compound in read_word_compounds(table, extract_structure_metadata=False, **names):
             key = compound.number.casefold()
             if key in seen:
                 raise ValueError(f"Duplicate compound number '{compound.number}' in {table} and {seen[key]}")

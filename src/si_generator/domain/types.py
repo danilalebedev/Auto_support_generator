@@ -137,6 +137,7 @@ class ElementalAnalysisBlock(TypedDict, total=False):
 
 class ReagentAmount(TypedDict, total=False):
     role: Literal["limiting", "reagent", "catalyst", "solvent", "additive"]
+    alias: str
     name: str
     formula: str
     mw: float
@@ -154,6 +155,7 @@ class ReactionBlock(TypedDict, total=False):
     target_mmol: float
     limiting_reagent: str
     reagents: list[ReagentAmount]
+    product: dict[str, float]
     solvent: str
     temperature: str
     time: str

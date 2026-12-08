@@ -11,10 +11,11 @@ def prepare_unified_input_node(state: GenerateSIState) -> dict:
     if not request.unified_input_docx:
         return {}
 
-    bundle = materialize_unified_input(
-        request.unified_input_docx,
-        default_unified_staging_dir(state.get("run_id", "")),
+    staging = (
+        request.output_path.parent / "unified_staging" if request.workspace_root
+        else default_unified_staging_dir(state.get("run_id", ""))
     )
+    bundle = materialize_unified_input(request.unified_input_docx, staging)
     issues = list(state.get("issues", []))
     has_schema = bundle.reaction_schema is not None
     has_scope = bundle.scope is not None

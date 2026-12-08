@@ -30,7 +30,7 @@ To uninstall, open **Windows Settings → Apps → Installed apps → Auto Suppo
 
 ## Agent Tools
 
-Use the [local MCP and JSON CLI guide](docs/agent_tools.md) to check a generated SI and inspect embedded structures from the source installation.
+Use the [local MCP and JSON CLI guide](docs/agent_tools.md) to turn a method into editable Word inputs, preview loadings, generate and check SI, or inspect embedded structures from the source installation.
 
 ## Choose language
 

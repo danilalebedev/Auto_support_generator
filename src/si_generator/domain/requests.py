@@ -58,6 +58,8 @@ class GenerateSIRequest:
     show_scope: bool = False
     scope_conditions: str = ""
     scope_title: str = "Reaction and compound scope"
+    workspace_root: Path | None = None
+    generate_structure_names: bool = True
 
     @property
     def input_base_dir(self) -> Path:

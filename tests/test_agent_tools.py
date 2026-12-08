@@ -150,8 +150,13 @@ def test_cli_and_mcp_return_same_check_json(tmp_path, saved_run):
                 initialized = await session.initialize()
                 assert "Auto Support Generator Agent Rules" in initialized.instructions
                 tools = (await session.list_tools()).tools
-                assert {tool.name for tool in tools} == {"check_support", "inspect_structures"}
-                assert all(tool.outputSchema and tool.annotations.readOnlyHint for tool in tools)
+                assert {tool.name for tool in tools} == {
+                    "check_support", "inspect_structures", "prepare_templates", "preview_loadings", "generate_support",
+                }
+                assert all(tool.outputSchema and tool.annotations for tool in tools)
+                assert {tool.name for tool in tools if tool.annotations.readOnlyHint} == {
+                    "check_support", "inspect_structures", "preview_loadings",
+                }
                 response = await session.call_tool("check_support", {"path": "run"})
                 assert not response.isError
                 assert response.structuredContent == expected
@@ -164,3 +169,128 @@ def test_cli_and_mcp_return_same_check_json(tmp_path, saved_run):
                 assert "compound number" in resource.contents[0].text
 
     asyncio.run(asyncio.wait_for(verify(), timeout=30))
+
+
+def test_prepare_method_and_report_missing_loadings(tmp_path):
+    from si_generator.agent_preparation import prepare_templates, preview_loadings
+
+    document = Document()
+    document.add_paragraph(
+        "Cyclobutane 3d was obtained from cyclopropane 2d (200 mg, 0.8 mmol), "
+        "4a (203 mg, 1.1 mmol) in DCE (1.5 mL). Rf=0.36 (petroleum ether / ethyl acetate, 4:1)."
+    )
+    document.save(tmp_path / "Method.docx")
+    response = prepare_templates(tmp_path, "Method.docx", variable_names=["2d"], product_numbers=["3d"])
+    assert response["status"] == "incomplete"
+    assert response["requires_user_confirmation"]
+    assert response["reference_amount_mmol"] == 0.8
+    files = {key: Path(path) for key, path in response["artifacts"].items()}
+    assert all(path.is_file() for path in files.values())
+    parsed = json.loads(files["report"].read_text(encoding="utf-8"))
+    solvent = next(entry for entry in parsed["chemicals"] if entry["role"] == "solvent")
+    assert solvent["name"] == "DCE"
+    assert solvent["concentration_m"] == pytest.approx(0.8 / 1.5)
+
+    preview = preview_loadings(tmp_path, str(files["all_in_one"]))
+    assert preview["status"] == "incomplete"
+    assert preview["compounds"][0]["missing"] == ["reaction_scale"]
+    assert preview["issues"][0]["code"] == "LOADINGS_LIMITING_MISSING"
+
+
+def test_preview_loadings_matches_separate_tables():
+    from si_generator.agent_preparation import preview_loadings
+
+    preview = preview_loadings(ROOT, "examples/example_1/All_in_one_input.docx")
+    separate = preview_loadings(ROOT, "examples/example_1/Compound_table.docx", input_format="separate")
+    assert preview["status"] == separate["status"] == "passed"
+    assert preview["compounds"] == separate["compounds"]
+    row = preview["compounds"][0]
+    assert row["compound_number"] == "2a"
+    assert row["target_mmol"] == pytest.approx(3.4049)
+    assert row["product"]["yield_percent"] == pytest.approx(64.46893)
+    assert next(item["volume_mL"] for item in row["reagents"] if item["role"] == "solvent") == pytest.approx(45.399086)
+
+
+def test_new_mcp_operations_from_method_to_checked_si(tmp_path):
+    pytest.importorskip("mcp")
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    document = Document()
+    document.add_paragraph("Starting material A (100 mg, 1 mmol) was stirred in THF (5 mL).")
+    document.save(tmp_path / "method.docx")
+    shutil.copyfile(EXAMPLES / "example_1" / "All_in_one_input.docx", tmp_path / "input.docx")
+    cli = subprocess.run(
+        [sys.executable, "-m", "si_generator.agent_cli", "--root", str(tmp_path), "preview-loadings", "input.docx"],
+        capture_output=True, check=True, timeout=30,
+    )
+    expected_preview = json.loads(cli.stdout)
+
+    async def verify():
+        params = StdioServerParameters(
+            command=sys.executable, args=["-m", "si_generator.agent_mcp", "--root", str(tmp_path)],
+        )
+        async with stdio_client(params) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                response = await session.call_tool("prepare_templates", {"path": "method.docx", "product_numbers": ["2a"]})
+                assert not response.isError
+                assert Path(response.structuredContent["artifacts"]["all_in_one"]).is_file()
+                response = await session.call_tool("preview_loadings", {"path": "input.docx"})
+                assert response.structuredContent == expected_preview
+                response = await session.call_tool("generate_support", {
+                    "path": "input.docx", "options": {
+                        "extract_nmr": False, "insert_spectra_as": "none", "generate_structure_names": False,
+                    },
+                })
+                assert not response.isError
+                generated = response.structuredContent
+                assert generated["status"] in {"passed", "passed_with_warnings"}
+                assert generated["check"]["coverage"]["document"]
+                assert len(generated["check"]["compounds"]) == 4
+                assert all(row["checks"]["1H"] == "insufficient_data" for row in generated["check"]["compounds"])
+                assert Path(generated["artifacts"]["support_docx"]).is_file()
+                assert json.loads(Path(generated["artifacts"]["agent_report"]).read_text()) == generated
+                manifest = json.loads(Path(generated["artifacts"]["manifest"]).read_text(encoding="utf-8"))
+                for row in expected_preview["compounds"]:
+                    entry = next(item for item in manifest["compounds"].values() if item["number"] == row["compound_number"])
+                    assert entry["domain_snapshot"]["reaction"]["product"] == row["product"]
+
+    asyncio.run(asyncio.wait_for(verify(), timeout=150))
+
+
+def test_generation_rejects_embedded_path_outside_workspace(tmp_path):
+    from si_generator.agent_generation import GenerationOptions, generate_support
+
+    document = Document()
+    table = document.add_table(rows=2, cols=3)
+    for cell, label in zip(table.rows[0].cells, ("number", "name", "CIF files")):
+        cell.text = label
+    for cell, value in zip(table.rows[1].cells, ("2a", "Example", "../outside.cif")):
+        cell.text = value
+    document.save(tmp_path / "input.docx")
+    response = generate_support(tmp_path, "input.docx", options=GenerationOptions(
+        input_format="separate", extract_nmr=False, insert_spectra_as="none", generate_structure_names=False,
+    ))
+    assert response["status"] == "failed"
+    assert "outside the configured workspace" in response["issues"][0]["message"]
+    assert "check" not in response
+
+
+def test_generation_keeps_existing_files_and_fails_before_check_on_number_mismatch(tmp_path):
+    from si_generator.agent_generation import GenerationOptions, generate_support
+
+    shutil.copyfile(EXAMPLES / "example_1" / "All_in_one_input.docx", tmp_path / "input.docx")
+    (tmp_path / "spectra" / "99a").mkdir(parents=True)
+    (tmp_path / "spectra" / "99a" / "fid").write_bytes(b"test")
+    output = tmp_path / "results"
+    output.mkdir()
+    existing = output / "support_information.docx"
+    existing.write_bytes(b"existing file")
+    response = generate_support(tmp_path, "input.docx", output_folder="results", options=GenerationOptions(
+        spectra_source="spectra", extract_nmr=False, insert_spectra_as="none", generate_structure_names=False,
+    ))
+    assert response["status"] == "failed"
+    assert any(issue["code"] == "SPECTRA_SOURCE_INPUT_MISMATCH" for issue in response["issues"])
+    assert "check" not in response
+    assert existing.read_bytes() == b"existing file"

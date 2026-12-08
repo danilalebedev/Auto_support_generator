@@ -275,7 +275,7 @@ Raw 2D experiment folders contain `ser`. Acquisition metadata identifies HSQC, H
 
 ## Agent Tools
 
-The source installation includes a local MCP server and a JSON CLI for checking generated SI and reading embedded structures in Word files. Analytical checks use saved manifest data. [Installation and commands](docs/agent_tools.md).
+The source installation includes a local MCP server and a JSON CLI. They can prepare an All-in-one draft from a method, preview loadings, generate and check SI, and read embedded structures in Word. Analytical checks use saved manifest data. [Installation and commands](docs/agent_tools.md).
 
 ## Check
 

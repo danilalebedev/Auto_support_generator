@@ -10,6 +10,7 @@ import zipfile
 from .alerts import parse_checkcif_pdf, preflight
 from .fields import ORGANIC_FIELDS, field_value
 from .model import read_cif
+from ..domain.manifest import resolve_workspace_path
 
 
 def discover_source(source: Path, staging: Path, numbers: set[str]) -> dict[str, list[Path]]:
@@ -121,7 +122,9 @@ def _table_rows(record) -> list[dict]:
     return rows
 
 
-def process_compound(compound, target: Path, template: Path | None = None) -> list[dict]:
+def process_compound(
+    compound, target: Path, template: Path | None = None, *, workspace_root: Path | None = None,
+) -> list[dict]:
     from .preview import generate_preview
     from .render import write_report
 
@@ -133,16 +136,19 @@ def process_compound(compound, target: Path, template: Path | None = None) -> li
         if not template.is_file():
             raise FileNotFoundError("Bundled Crystallography_template.docx is missing")
 
+    def local_path(path: Path) -> Path:
+        return resolve_workspace_path(path, workspace_root) if workspace_root else path.resolve()
+
     target.mkdir(parents=True, exist_ok=True)
     records, alerts, staged = [], [], []
     for file_index, filename in enumerate(compound.cif_files, 1):
-        source = Path(filename).resolve()
+        source = local_path(Path(filename))
         dest = target / f"source_{file_index}"
         dest.mkdir(exist_ok=True)
         cif_copy = dest / source.name
         shutil.copy2(source, cif_copy)
         staged.append(str(cif_copy))
-        metadata_file = source.with_suffix(".json")
+        metadata_file = local_path(source.with_suffix(".json"))
         if metadata_file.exists():
             shutil.copy2(metadata_file, dest / metadata_file.name)
         structures = [r for r in read_cif(source) if r.is_structure]
@@ -154,7 +160,7 @@ def process_compound(compound, target: Path, template: Path | None = None) -> li
             record.label = compound.number
             local = [asdict(a) for a in preflight(record, "organic")]
             image_path = target / f"structure_{file_index}_{block_index}.png"
-            external = (source.parent / meta["image"]).resolve() if meta.get("image") else None
+            external = local_path(source.parent / meta["image"]) if meta.get("image") else None
             if external:
                 if not external.is_file() or external.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
                     raise ValueError(f"Invalid crystallographic image: {external}")
@@ -171,7 +177,7 @@ def process_compound(compound, target: Path, template: Path | None = None) -> li
             if not (meta.get("growth") or record.get("_exptl_crystal_preparation")):
                 local.append({"source": "local-preflight", "severity": "warning", "code": "CRYSTAL_GROWTH_MISSING",
                               "message": "Describe crystal growth in the CIF sidecar JSON before submission."})
-            pdf = source.with_suffix(".checkcif.pdf")
+            pdf = local_path(source.with_suffix(".checkcif.pdf"))
             if pdf.exists():
                 shutil.copy2(pdf, dest / pdf.name)
                 local.extend(asdict(a) for a in parse_checkcif_pdf(pdf, record.block_name))
