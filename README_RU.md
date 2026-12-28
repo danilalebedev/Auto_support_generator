@@ -19,8 +19,8 @@ Auto Support Generator — проект с открытым исходным к�
 
 ## Установка без Git и Python
 
-1. Откройте файл [`installer/AutoSupportGeneratorSetup.exe`](installer/AutoSupportGeneratorSetup.exe) на GitHub. Рядом опубликована контрольная сумма [`AutoSupportGeneratorSetup.exe.sha256`](installer/AutoSupportGeneratorSetup.exe.sha256).
-2. Нажмите **Download raw file** и сохраните установщик. Клонировать репозиторий и устанавливать Git не нужно.
+1. Откройте [релиз beta 1.3](https://github.com/danilalebedev/Auto_support_generator/releases/tag/Auto_support_generator_beta.1.3) на GitHub.
+2. В **Assets** скачайте `AutoSupportGeneratorSetup.exe`. Там же доступна контрольная сумма `.sha256`. Git и Python не нужны.
 3. Запустите `AutoSupportGeneratorSetup.exe`. Если появился Windows SmartScreen, убедитесь, что файл скачан из этого репозитория, затем нажмите **Подробнее → Выполнить в любом случае**.
 4. В поле **Installation folder** оставьте предложенный путь в `%LOCALAPPDATA%` или нажмите **Browse...** и выберите другую папку.
 5. Оставьте включенным создание ярлыков и нажмите **Install**.
@@ -28,6 +28,8 @@ Auto Support Generator — проект с открытым исходным к�
 7. Перед первой генерацией отдельно запустите Word, ChemDraw и MestReNova и завершите их первичную настройку.
 
 Microsoft Word, ChemDraw и MestReNova являются отдельными лицензионными программами и не входят в установщик.
+
+Установщик включает [локальный MCP и JSON CLI](docs/agent_tools.md).
 
 ### Удаление
 

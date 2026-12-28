@@ -12,9 +12,10 @@ This release packages the current graph-based workflow and all five reproducible
 - Journal publication presets with inherited publisher defaults, bundled Word templates and validation metadata.
 - Five numbered examples, each with editable inputs and a `Reference_output.docx` generated with Show scope enabled.
 - Installer payload validation, SHA-256 checksum and clean-install support without Git or Python.
+- Bundled local stdio MCP server and JSON CLI with the five agent tools, including generation with automatic checking. See [the agent setup guide](docs/agent_tools.md).
 
 ## Installation
 
-Download `installer/AutoSupportGeneratorSetup.exe` together with its `.sha256` file, verify the checksum if desired, and run it on Windows. Microsoft Word, ChemDraw and MestReNova are licensed external applications and must be installed separately.
+Download `AutoSupportGeneratorSetup.exe` together with its `.sha256` file from the [release assets](https://github.com/danilalebedev/Auto_support_generator/releases/tag/Auto_support_generator_beta.1.3), verify the checksum if desired, and run it on Windows. Microsoft Word, ChemDraw and MestReNova are licensed external applications and must be installed separately.
 
 This is a research beta. Review generated Supporting Information and journal-specific requirements before submission.

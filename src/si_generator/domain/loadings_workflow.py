@@ -4,7 +4,6 @@ import json
 import math
 import re
 import subprocess
-import sys
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -23,6 +22,7 @@ from ..method_selectors import (
     select_for_compound,
 )
 from ..structure_metadata import StructureMetadata, extract_structure_metadata_by_cell
+from ..runtime_paths import chemdraw_names_command, chemdraw_names_environment
 from .compound import Compound, capitalize_compound_name
 from .types import Issue, ReagentAmount
 
@@ -781,12 +781,11 @@ def _is_named_loading_alias(key: str) -> bool:
 
 def _chemdraw_names_for_cells(scope_path: Path, cells: list[tuple[int, int, int]], timeout: int = 240) -> tuple[dict[tuple[int, int, int], str], list[Issue]]:
     cell_arg = ",".join(_format_cell_coordinate(cell) for cell in cells)
-    if getattr(sys, "frozen", False):
-        command = [sys.executable, "--si-generator-chemdraw-names", str(scope_path), "--cells", cell_arg]
-    else:
-        command = [sys.executable, "-m", "si_generator.chemdraw_names", str(scope_path), "--cells", cell_arg]
+    command = [*chemdraw_names_command(), str(scope_path), "--cells", cell_arg]
     try:
-        completed = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+        completed = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=timeout,
+                                   check=False, env=chemdraw_names_environment(), stdin=subprocess.DEVNULL,
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except Exception as exc:
         return {}, [_loadings_name_issue(scope_path, str(exc))]
     if completed.returncode != 0:

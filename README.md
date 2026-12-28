@@ -17,8 +17,8 @@ Questions, feedback, or bug reports are welcome. Contact the author:
 
 ## Install without Git or Python
 
-1. Open [`installer/AutoSupportGeneratorSetup.exe`](installer/AutoSupportGeneratorSetup.exe) on GitHub. The adjacent [`AutoSupportGeneratorSetup.exe.sha256`](installer/AutoSupportGeneratorSetup.exe.sha256) records its SHA-256 checksum.
-2. Click **Download raw file** and save the installer.
+1. Open the [beta 1.3 release](https://github.com/danilalebedev/Auto_support_generator/releases/tag/Auto_support_generator_beta.1.3) on GitHub.
+2. Under **Assets**, download `AutoSupportGeneratorSetup.exe` and optionally its `.sha256` checksum.
 3. Run `AutoSupportGeneratorSetup.exe`. If Windows SmartScreen appears, verify that the file came from this repository, then choose **More info → Run anyway**.
 4. Use **Browse...** to choose the installation folder or keep the suggested folder under `%LOCALAPPDATA%`.
 5. Keep shortcut creation enabled and click **Install**.
@@ -30,7 +30,7 @@ To uninstall, open **Windows Settings → Apps → Installed apps → Auto Suppo
 
 ## Agent Tools
 
-Use the [local MCP and JSON CLI guide](docs/agent_tools.md) to turn a method into editable Word inputs, preview loadings, generate and check SI, or inspect embedded structures from the source installation.
+Use the [local MCP and JSON CLI guide](docs/agent_tools.md) to turn a method into editable Word inputs, preview loadings, generate and check SI, or inspect embedded structures. The Windows installer includes the agent executable.
 
 ## Choose language
 
@@ -40,7 +40,7 @@ The [complete NMR all-in-one example](examples/example_4) contains 28 compounds 
 
 **Generate templates** converts an experimental method `.docx` into both a ready `All_in_one_input.docx` and the matching classic `Compound_table.docx`, `Reaction_schema.docx`, `Scope.docx` and `SI_template.docx` files. It also writes an auditable loadings table and highlights chemistry that still requires user input.
 
-Optional **CIF source** adds X-ray structure figures, experimental descriptions and numbered crystal/refinement tables to SI. A custom crystallography template can be supplied separately or embedded in all-in-one DOCX. Raw 2D Bruker experiments (HSQC, HMBC, COSY, NOESY, TOCSY and ROESY) are processed with external 1H/13C projections and isotope-labelled `1H / ppm` and `13C / ppm` axes. **Multiple series** combines several methods with separate inputs and templates in one run. See the [crystallography guide](docs/crystallography.md) and the [complete numbered example](examples/example_4). The current beta 1.3 installer and its SHA-256 checksum are in [`installer`](installer).
+Optional **CIF source** adds X-ray structure figures, experimental descriptions and numbered crystal/refinement tables to SI. A custom crystallography template can be supplied separately or embedded in all-in-one DOCX. Raw 2D Bruker experiments (HSQC, HMBC, COSY, NOESY, TOCSY and ROESY) are processed with external 1H/13C projections and isotope-labelled `1H / ppm` and `13C / ppm` axes. **Multiple series** combines several methods with separate inputs and templates in one run. See the [crystallography guide](docs/crystallography.md) and the [complete numbered example](examples/example_4).
 
 Publication presets are reproducible house templates, not official publisher forms. Their implemented checks and remaining manual review are documented in the [journal requirements matrix](docs/journal_si_template_requirements.md) and the [ACS Organic Letters audit](docs/acs_orglett_compliance_audit.md).
 

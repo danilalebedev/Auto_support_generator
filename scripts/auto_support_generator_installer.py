@@ -15,6 +15,7 @@ APP_VERSION = "0.1.3"
 APP_PUBLISHER = "Danila Lebedev"
 INSTALL_DIR_NAME = "AutoSupportGenerator"
 APP_EXE_NAME = "AutoSupportGenerator.exe"
+AGENT_EXE_NAME = "AutoSupportGeneratorAgent.exe"
 UNINSTALL_EXE_NAME = "AutoSupportGeneratorUninstall.exe"
 LOG_FILE_NAME = "install.log"
 INSTALL_MANIFEST_NAME = "install_manifest.json"
@@ -22,6 +23,7 @@ UNINSTALL_REGISTRY_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\A
 
 PAYLOAD_FILES = (
     APP_EXE_NAME,
+    AGENT_EXE_NAME,
     UNINSTALL_EXE_NAME,
     "LICENSE",
     "README.md",
@@ -40,6 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     quiet = _has_any(args, {"/q", "/quiet", "--quiet", "-q"})
     uninstall = "--uninstall" in args or "/uninstall" in args
     no_shortcuts = "--no-shortcuts" in args
+    no_registration = "--no-registration" in args
     no_launch = quiet or "--no-launch" in args
     remove_user_data = "--remove-user-data" in args
     app_dir = _install_dir_from_args(raw_args) or (_default_uninstall_dir() if uninstall else _default_install_dir())
@@ -52,7 +55,8 @@ def main(argv: list[str] | None = None) -> int:
     if not quiet:
         return _run_gui_installer(app_dir, create_shortcuts=not no_shortcuts, launch_after_install=not no_launch)
 
-    return _install_noninteractive(app_dir, quiet=True, create_shortcuts=not no_shortcuts, launch_after_install=False)
+    return _install_noninteractive(app_dir, quiet=True, create_shortcuts=not no_shortcuts,
+                                   launch_after_install=False, register=not no_registration)
 
 
 def _install_noninteractive(
@@ -61,24 +65,31 @@ def _install_noninteractive(
     quiet: bool,
     create_shortcuts: bool,
     launch_after_install: bool,
+    register: bool = True,
 ) -> int:
     app_dir = Path(app_dir)
 
     try:
         _install_payload(app_dir)
         warnings: list[str] = []
+        shortcuts_created = False
+        registered = False
         if not create_shortcuts:
             warnings.append("Shortcuts were skipped.")
         else:
             try:
                 _create_shortcuts(app_dir)
+                shortcuts_created = True
             except Exception as exc:
                 warnings.append(f"Shortcuts were not created: {exc}")
 
-        try:
-            _register_uninstaller(app_dir)
-        except Exception as exc:
-            warnings.append(f"Windows uninstall registration failed: {exc}")
+        if register:
+            try:
+                _register_uninstaller(app_dir)
+                registered = True
+            except Exception as exc:
+                warnings.append(f"Windows uninstall registration failed: {exc}")
+        _write_install_manifest(app_dir, shortcuts_created=shortcuts_created, registered=registered)
 
         _validate_install(app_dir)
         _write_install_log(app_dir, "Installation completed.", warnings)
@@ -351,6 +362,8 @@ def _validate_install(app_dir: Path) -> None:
     exe_path = app_dir / APP_EXE_NAME
     if not exe_path.is_file():
         raise RuntimeError(f"{APP_EXE_NAME} was not installed: {exe_path}")
+    if not (app_dir / AGENT_EXE_NAME).is_file():
+        raise RuntimeError("The MCP and JSON CLI executable was not installed.")
     if not (app_dir / "examples").is_dir():
         raise RuntimeError("Examples were not installed.")
     for example_name in REQUIRED_EXAMPLES:
@@ -364,12 +377,14 @@ def _validate_install(app_dir: Path) -> None:
     _read_install_manifest(app_dir)
 
 
-def _write_install_manifest(app_dir: Path) -> None:
+def _write_install_manifest(app_dir: Path, *, shortcuts_created: bool = True, registered: bool = True) -> None:
     manifest = {
         "app_name": APP_NAME,
         "version": APP_VERSION,
         "publisher": APP_PUBLISHER,
         "install_dir": str(app_dir.resolve()),
+        "shortcuts_created": shortcuts_created,
+        "registered": registered,
         "managed_files": [*PAYLOAD_FILES, LOG_FILE_NAME, INSTALL_MANIFEST_NAME],
         "managed_dirs": list(PAYLOAD_DIRS),
     }
@@ -477,12 +492,16 @@ def _register_uninstaller(app_dir: Path) -> None:
         winreg.SetValueEx(key, "NoRepair", 0, winreg.REG_DWORD, 1)
 
 
-def _unregister_uninstaller() -> None:
+def _unregister_uninstaller(app_dir: Path) -> None:
     if sys.platform != "win32":
         return
     import winreg
 
     try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_REGISTRY_KEY) as key:
+            location, _ = winreg.QueryValueEx(key, "InstallLocation")
+        if Path(location).resolve() != app_dir.resolve():
+            return
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, UNINSTALL_REGISTRY_KEY)
     except FileNotFoundError:
         pass
@@ -492,13 +511,16 @@ def _uninstall_noninteractive(app_dir: Path, *, quiet: bool, remove_user_data: b
     app_dir = Path(app_dir)
     try:
         app_dir = _validated_uninstall_root(app_dir)
+        manifest = _read_install_manifest(app_dir)
         warnings: list[str] = []
-        for operation, label in (
-            (_remove_shortcuts, "Shortcuts could not be removed"),
-            (_unregister_uninstaller, "Windows uninstall registration could not be removed"),
+        for enabled, operation, label in (
+            (manifest.get("shortcuts_created", True), _remove_shortcuts, "Shortcuts could not be removed"),
+            (manifest.get("registered", True), _unregister_uninstaller, "Windows uninstall registration could not be removed"),
         ):
+            if not enabled:
+                continue
             try:
-                operation()
+                operation(app_dir)
             except Exception as exc:
                 warnings.append(f"{label}: {exc}")
 
@@ -697,14 +719,15 @@ if (-not [string]::IsNullOrWhiteSpace($programs)) {
 """
 
 
-def _remove_shortcuts() -> None:
+def _remove_shortcuts(app_dir: Path) -> None:
     if sys.platform != "win32":
         return
     with tempfile.TemporaryDirectory(prefix="auto_si_unshortcut_") as tmp:
         script_path = Path(tmp) / "remove_shortcuts.ps1"
         script_path.write_text(_remove_shortcuts_script(), encoding="utf-8")
         result = subprocess.run(
-            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script_path)],
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script_path),
+             "-AppDir", str(app_dir)],
             check=False,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -718,15 +741,28 @@ def _remove_shortcuts() -> None:
 
 def _remove_shortcuts_script() -> str:
     return r"""
+param([Parameter(Mandatory=$true)][string]$AppDir)
 $ErrorActionPreference = 'Stop'
+$shell = New-Object -ComObject WScript.Shell
+function Remove-OwnedShortcut([string]$Shortcut, [string]$Target) {
+    if ((Test-Path -LiteralPath $Shortcut -PathType Leaf) -and $shell.CreateShortcut($Shortcut).TargetPath -eq $Target) {
+        Remove-Item -LiteralPath $Shortcut -Force
+    }
+}
+$app = Join-Path $AppDir 'AutoSupportGenerator.exe'
+$uninstaller = Join-Path $AppDir 'AutoSupportGeneratorUninstall.exe'
 $desktop = [Environment]::GetFolderPath('Desktop')
 if (-not [string]::IsNullOrWhiteSpace($desktop)) {
-    Remove-Item -LiteralPath (Join-Path $desktop 'Auto Support Generator.lnk') -Force -ErrorAction SilentlyContinue
+    Remove-OwnedShortcut (Join-Path $desktop 'Auto Support Generator.lnk') $app
 }
 $programs = [Environment]::GetFolderPath('Programs')
 if (-not [string]::IsNullOrWhiteSpace($programs)) {
     $menuDir = Join-Path $programs 'Auto Support Generator'
-    Remove-Item -LiteralPath $menuDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-OwnedShortcut (Join-Path $menuDir 'Auto Support Generator.lnk') $app
+    Remove-OwnedShortcut (Join-Path $menuDir 'Uninstall Auto Support Generator.lnk') $uninstaller
+    if ((Test-Path -LiteralPath $menuDir -PathType Container) -and -not (Get-ChildItem -LiteralPath $menuDir -Force)) {
+        Remove-Item -LiteralPath $menuDir
+    }
 }
 """
 

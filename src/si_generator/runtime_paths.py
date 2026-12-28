@@ -48,6 +48,31 @@ def examples_dir() -> Path:
     return app_base_dir() / "examples"
 
 
+def chemdraw_names_command() -> list[str]:
+    if not getattr(sys, "frozen", False):
+        return [sys.executable, "-m", "si_generator.chemdraw_names"]
+    agent = Path(sys.executable).with_name("AutoSupportGeneratorAgent.exe")
+    executable = agent if agent.is_file() else Path(sys.executable)
+    return [str(executable), "--si-generator-chemdraw-names"]
+
+
+def chemdraw_names_environment() -> dict[str, str]:
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+    if getattr(sys, "frozen", False):
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
+
+
+def is_temporary_bundle_path(value: str) -> bool:
+    if not value:
+        return False
+    bundle = getattr(sys, "_MEIPASS", None)
+    if bundle and Path(value).is_relative_to(Path(bundle)):
+        return True
+    path = Path(value)
+    return any(part.upper().startswith("_MEI") and part[4:].isalnum() for part in path.parts) and not path.exists()
+
+
 def default_output_path(*, frozen: bool | None = None, environ: dict[str, str] | None = None) -> Path:
     is_frozen = bool(getattr(sys, "frozen", False)) if frozen is None else frozen
     if is_frozen:

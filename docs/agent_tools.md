@@ -4,6 +4,21 @@ The local interface can prepare inputs, preview reagent loadings, generate Suppo
 
 ## Install
 
+The Windows beta 1.3 installer includes `AutoSupportGeneratorAgent.exe`. No Python
+or separate MCP install is needed. Register the installed executable as a local
+stdio server with arguments `["--root", "C:\\path\\to\\your\\SI-project"]`.
+
+```powershell
+& "$env:LOCALAPPDATA\AutoSupportGenerator\AutoSupportGeneratorAgent.exe" --json --root "." rules
+```
+
+For a custom installation folder, use the absolute path to the executable
+there. The `--root` path is the project folder, not necessarily the app folder.
+Only that project's files are accessible through the agent tools. Use the GUI
+for Patch and Add.
+
+### Source installation
+
 From the repository folder in PowerShell:
 
 ```powershell
@@ -44,7 +59,7 @@ Use `--cif-source` for a CIF folder or ZIP, `--journal-profile` for a profile ID
 
 ## Local MCP
 
-Register a local stdio server with your MCP client using this command and arguments:
+For the source installation, register a local stdio server with this command and arguments:
 
 ```text
 Command: C:\path\to\Auto_support_generator\.venv\Scripts\si-agent-mcp.exe

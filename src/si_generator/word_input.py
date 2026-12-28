@@ -3,7 +3,6 @@ from __future__ import annotations
 import re
 import json
 import subprocess
-import sys
 import time
 import zipfile
 import os
@@ -23,6 +22,7 @@ from .domain.bookmarks import bookmark_name_for_block_id
 from .domain.references import parse_reference_keys
 from .domain.reactions import reaction_from_fields
 from .domain.compound import Compound
+from .runtime_paths import chemdraw_names_command, chemdraw_names_environment
 from .structure_metadata import extract_structure_metadata_by_row
 from .word_ole_trace import trace_word_ole_event
 
@@ -199,14 +199,7 @@ def _read_word_compounds_without_com(path: str, structure_metadata, generate_str
 def _chemdraw_names_for_rows(path: str, rows: list[int], timeout: int = 240) -> dict[int, str]:
     if not rows:
         return {}
-    if getattr(sys, "frozen", False):
-        command = [sys.executable, "--si-generator-chemdraw-names", path]
-    else:
-        command = [sys.executable, "-m", "si_generator.chemdraw_names", path]
-    command += ["--rows", ",".join(str(row) for row in rows)]
-    env = os.environ.copy()
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["PYTHONUTF8"] = "1"
+    command = [*chemdraw_names_command(), path, "--rows", ",".join(str(row) for row in rows)]
     try:
         completed = subprocess.run(
             command,
@@ -216,7 +209,9 @@ def _chemdraw_names_for_rows(path: str, rows: list[int], timeout: int = 240) -> 
             encoding="utf-8",
             errors="replace",
             timeout=timeout,
-            env=env,
+            env=chemdraw_names_environment(),
+            stdin=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         print(f"[ChemDraw warning] Could not generate structure names: {exc}", flush=True)

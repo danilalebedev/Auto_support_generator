@@ -8,7 +8,7 @@ An optional sidecar JSON supplies crystal-growth/refinement text, CCDC, an exter
 
 Raw Bruker HSQC, HMBC, COSY, NOESY, TOCSY and ROESY experiments are detected from acquisition metadata. Version A uses separately processed 1H/13C external projections, independent 8% trace sizes, contour scaling 4.0 and isotope-labelled `1H / ppm` and `13C / ppm` axes; the 13C projection uses Bernstein baseline correction of order 3.
 
-**Multiple series** assembles a folder of series, each with its own Compound_table, optional SI_template and Reaction_schema/Scope. Processing settings are shared; compound numbers must be unique. See the [field reference and requirements](docs/crystallography.md) and [complete runnable example](examples/example_4). The current beta 1.3 installer and its SHA-256 checksum are in [`installer`](installer).
+**Multiple series** assembles a folder of series, each with its own Compound_table, optional SI_template and Reaction_schema/Scope. Processing settings are shared; compound numbers must be unique. See the [field reference and requirements](docs/crystallography.md) and [complete runnable example](examples/example_4).
 
 **English** | [Русский](README_RU.md)
 
@@ -23,8 +23,8 @@ Questions, feedback, or bug reports are welcome. Contact the author:
 
 ## Installation without Git or Python
 
-1. Open [`installer/AutoSupportGeneratorSetup.exe`](installer/AutoSupportGeneratorSetup.exe) on GitHub.
-2. Click **Download raw file** and save the installer. You do not need to clone the repository or install Git.
+1. Open the [beta 1.3 release](https://github.com/danilalebedev/Auto_support_generator/releases/tag/Auto_support_generator_beta.1.3) on GitHub.
+2. Download `AutoSupportGeneratorSetup.exe` under **Assets**. You do not need Git or Python.
 3. Run `AutoSupportGeneratorSetup.exe`. If Windows SmartScreen appears, verify that the file came from this repository, then select **More info → Run anyway**.
 4. Keep the suggested `%LOCALAPPDATA%` path in **Installation folder**, or click **Browse...** and choose another folder.
 5. Keep shortcut creation enabled and click **Install**.
@@ -32,6 +32,8 @@ Questions, feedback, or bug reports are welcome. Contact the author:
 7. Before the first generation, open Word, ChemDraw, and MestReNova once and complete their initial setup.
 
 Microsoft Word, ChemDraw, and MestReNova are separate licensed applications and are not included in the installer.
+
+The installer includes the [local MCP server and JSON CLI](docs/agent_tools.md).
 
 ### Uninstall
 

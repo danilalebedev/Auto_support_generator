@@ -3,11 +3,37 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from si_generator.runtime_paths import app_base_dir, bundled_resource_path, default_output_path, gui_settings_path, local_app_data_dir
+from si_generator.runtime_paths import (
+    app_base_dir, bundled_resource_path, chemdraw_names_command, chemdraw_names_environment,
+    default_output_path, gui_settings_path, is_temporary_bundle_path, local_app_data_dir,
+)
 
 
 class RuntimePathsTests(unittest.TestCase):
+    def test_installed_gui_uses_console_agent_for_chemdraw_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp) / "AutoSupportGenerator.exe"
+            agent = app.with_name("AutoSupportGeneratorAgent.exe")
+            agent.touch()
+            with patch("sys.frozen", True, create=True), patch("sys.executable", str(app)):
+                self.assertEqual(chemdraw_names_command(), [str(agent), "--si-generator-chemdraw-names"])
+                self.assertEqual(chemdraw_names_environment()["PYINSTALLER_RESET_ENVIRONMENT"], "1")
+
+    def test_temporary_bundle_paths_do_not_survive_restart(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle = root / "_MEI012345678"
+            profile = bundle / "profile.mngp"
+            bundle.mkdir()
+            profile.touch()
+            with patch("sys._MEIPASS", str(bundle), create=True):
+                self.assertTrue(is_temporary_bundle_path(str(profile)))
+                self.assertFalse(is_temporary_bundle_path(str(root / "custom.mngp")))
+            profile.unlink()
+            self.assertTrue(is_temporary_bundle_path(str(profile)))
+
     def test_app_base_dir_uses_repo_root_for_source_layout(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

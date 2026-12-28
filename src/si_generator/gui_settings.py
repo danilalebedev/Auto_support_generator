@@ -6,13 +6,16 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from .runtime_paths import gui_settings_path
+from .runtime_paths import gui_settings_path, is_temporary_bundle_path
 
 
 SETTINGS_VERSION = 2
 STRING_FIELDS = (
     "input_path",
     "unified_input_docx",
+    "series_folder",
+    "cif_source",
+    "crystallography_template_docx",
     "spectra_source",
     "spectra_zip",
     "template_docx",
@@ -24,6 +27,13 @@ STRING_FIELDS = (
     "mnova_graphics_profile_13c",
     "output_docx",
     "output_folder",
+    "procedure_method_docx",
+    "procedure_variable_names",
+    "procedure_product_numbers",
+    "procedure_inventory_csv",
+    "procedure_output_folder",
+    "scope_conditions",
+    "scope_title",
     "theme_mode",
     "journal_profile_label",
     "patch_journal_profile_label",
@@ -51,6 +61,7 @@ STRING_FIELDS = (
     "add_loadings_scope_docx",
     "add_input_path",
     "add_spectra_source",
+    "add_cif_source",
     "add_output_docx",
     "add_output_folder",
     "add_method_mode",
@@ -58,6 +69,7 @@ STRING_FIELDS = (
 BOOL_FIELDS = (
     "check_support",
     "generate_loadings",
+    "show_scope",
     "calculate_elemental_analysis",
     "baseline_apply_1h",
     "baseline_apply_13c",
@@ -65,7 +77,7 @@ BOOL_FIELDS = (
 )
 CHOICE_FIELDS = {
     "input_kind": {"word"},
-    "input_mode": {"separate", "all_in_one"},
+    "input_mode": {"separate", "all_in_one", "series"},
     "add_input_kind": {"word"},
     "add_method_mode": {"same_series", "new_method"},
     "insert_spectra_as": {"png", "mnova", "none"},
@@ -119,6 +131,10 @@ def normalize_gui_settings(raw: Mapping[str, Any]) -> dict[str, str | bool]:
             settings[field] = value
     _migrate_legacy_patch_settings(source, settings)
     _migrate_legacy_mngp_settings(settings)
+    for field in ("mnova_graphics_profile", "mnova_graphics_profile_1h", "mnova_graphics_profile_13c",
+                  "template_docx", "add_template_docx"):
+        if is_temporary_bundle_path(str(settings.get(field, ""))):
+            settings.pop(field, None)
     return settings
 
 

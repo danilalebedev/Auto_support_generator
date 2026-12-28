@@ -11,7 +11,7 @@
 
 ## Установка без Git и Python
 
-1. На странице GitHub откройте [`installer/AutoSupportGeneratorSetup.exe`](installer/AutoSupportGeneratorSetup.exe) и нажмите **Download raw file**. Рядом находится файл [`AutoSupportGeneratorSetup.exe.sha256`](installer/AutoSupportGeneratorSetup.exe.sha256) для проверки контрольной суммы. Клонировать репозиторий не нужно.
+1. Откройте [релиз beta 1.3](https://github.com/danilalebedev/Auto_support_generator/releases/tag/Auto_support_generator_beta.1.3) на GitHub и скачайте `AutoSupportGeneratorSetup.exe` из **Assets**. Там же доступен файл `.sha256` для проверки контрольной суммы. Клонировать репозиторий не нужно.
 2. Запустите скачанный файл двойным кликом.
 3. Если Windows SmartScreen показывает предупреждение, проверьте источник файла, нажмите **Подробнее**, затем **Выполнить в любом случае**.
 4. В поле **Installation folder** оставьте предложенный путь или нажмите **Browse...** и выберите другую папку.

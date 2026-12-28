@@ -180,7 +180,7 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    json.dump(result, sys.stdout, ensure_ascii=False)
+    json.dump(result, sys.stdout)
     return 0
 
 
