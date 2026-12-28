@@ -484,13 +484,16 @@ def _set_reformat_layout_paths(
     )
     artifacts = manifest.setdefault("artifacts", {})
     output_paths = manifest.setdefault("output_paths", {})
+    relative = manifest.setdefault("relative_paths", {})
+    # A patch writes its own report, not a Generate run summary.
+    for paths in (artifacts, output_paths, relative):
+        paths.pop("run_summary", None)
     for key in path_keys:
         value = target_artifacts.get(key)
         if value:
             artifacts[key] = str(value)
             output_paths[key] = str(value)
     output_root = Path(target_artifacts.get("output_root") or output_docx.parent.parent)
-    relative = manifest.setdefault("relative_paths", {})
     for key in path_keys:
         value = target_artifacts.get(key)
         if not value:

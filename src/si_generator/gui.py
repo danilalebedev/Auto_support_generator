@@ -1919,7 +1919,8 @@ class SIGeneratorApp:
             return
         try:
             request = _build_add_compounds_request(
-                manifest_text=self.add_manifest.get() or self.existing_manifest.get(),
+                manifest_text=self.add_manifest.get(),
+                fallback_manifest_text=self.existing_manifest.get(),
                 support_docx_text=self.add_support_docx.get(),
                 previous_output_dir_text=self.add_previous_output_dir.get(),
                 input_kind=self.add_input_kind.get(),
@@ -2820,6 +2821,7 @@ def _build_check_request(manifest_text: str, *, support_docx_text: str = "") -> 
 def _build_add_compounds_request(
     *,
     manifest_text: str,
+    fallback_manifest_text: str = "",
     support_docx_text: str,
     input_kind: str,
     method_mode_text: str = "same_series",
@@ -2867,8 +2869,17 @@ def _build_add_compounds_request(
     previous_output_dir = _optional_existing_folder(previous_output_dir_text, "Previous output folder")
     if previous_output_dir:
         default_manifest, default_support = _previous_output_defaults(previous_output_dir)
-        manifest_text = manifest_text or (str(default_manifest) if default_manifest else "")
-        support_docx_text = support_docx_text or (str(default_support) if default_support else "")
+        explicit_manifest = _optional_existing_file(manifest_text, "Existing manifest", suffixes=(".json",))
+        if default_manifest and explicit_manifest and explicit_manifest.resolve() != default_manifest.resolve():
+            raise ValueError(f"Existing manifest does not match the previous output folder.\n"
+                             f"Folder manifest: {default_manifest}\nSelected manifest: {explicit_manifest}")
+        if default_manifest:
+            manifest_text = str(default_manifest)
+            support_docx_text = support_docx_text or (str(default_support) if default_support else "")
+        elif not explicit_manifest:
+            raise ValueError(f"No support_information.manifest.json found in previous output folder: {previous_output_dir}")
+    else:
+        manifest_text = manifest_text or fallback_manifest_text
     shared_peak_threshold = _optional_peak_threshold_fraction(peak_threshold_percent_text)
     add_loadings_requested = generate_loadings or bool(loadings_schema_docx_text.strip() or loadings_scope_docx_text.strip())
     return AddCompoundsRequest(

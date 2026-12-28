@@ -631,6 +631,7 @@ class GuiWorkflowTests(unittest.TestCase):
 
             request = _build_add_compounds_request(
                 manifest_text="",
+                fallback_manifest_text=str(root / "last_patch.manifest.json"),
                 support_docx_text="",
                 previous_output_dir_text=str(previous),
                 input_kind="word",
@@ -642,6 +643,21 @@ class GuiWorkflowTests(unittest.TestCase):
         self.assertEqual(request.previous_output_dir, previous)
         self.assertEqual(request.manifest_path, manifest)
         self.assertEqual(request.support_docx, support)
+
+    def test_rejects_manifest_from_different_run_than_add_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            previous = root / "old_run"
+            previous.mkdir()
+            (previous / "support_information.manifest.json").write_text("{}", encoding="utf-8")
+            other_manifest = root / "last_patch.manifest.json"
+            other_manifest.write_text("{}", encoding="utf-8")
+            new_table = root / "new_compounds.docx"
+            new_table.touch()
+            with self.assertRaisesRegex(ValueError, "does not match the previous output folder"):
+                _build_add_compounds_request(manifest_text=str(other_manifest), support_docx_text="",
+                                             previous_output_dir_text=str(previous), input_kind="word",
+                                             input_path_text=str(new_table))
 
     def test_previous_output_defaults_accepts_docx_subfolder_layout(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
